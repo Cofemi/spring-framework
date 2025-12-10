@@ -1,0 +1,20 @@
+description = "Demo"
+
+apply plugin: "groovy"
+
+dependencies {
+    compile(project(":spring-core")) // 内部含 Groovy 的模块
+    compile(project(":spring-beans"))
+    compile "org.codehaus.groovy:groovy:2.5.15" // 仅加这一行，其余不变
+}
+
+sourceSets {
+    main.groovy.srcDirs += "src/main/java"
+    main.java.srcDirs = []
+}
+
+compileGroovy {
+    sourceCompatibility = 1.8
+    targetCompatibility = 1.8
+    options.compilerArgs += "-Werror"
+}
