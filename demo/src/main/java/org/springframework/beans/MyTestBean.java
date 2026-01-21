@@ -2,7 +2,8 @@ package org.springframework.beans;
 
 public class MyTestBean {
 
-	private String name = "MyTestBean";
+
+	private String name = "defaultName";
 
 	public String getName() {
 		return name;

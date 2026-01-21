@@ -26,6 +26,16 @@ import org.springframework.lang.Nullable;
  * factories that allow setting the parent in a configurable
  * fashion can be found in the ConfigurableBeanFactory interface.
  *
+ * <p>
+ * 允许作为层次结构一部分的Bean工厂实现的子接口。
+ * </p>
+ * <p>
+ * 支持父子BeanFactory结构，便于实现多级容器管理和隔离。
+ * </p>
+ * <p>
+ * 可通过ConfigurableBeanFactory设置父工厂，实现配置灵活的分层容器。
+ * </p>
+ *
  * @author Rod Johnson
  * @author Juergen Hoeller
  * @since 07.07.2003
@@ -35,6 +45,9 @@ public interface HierarchicalBeanFactory extends BeanFactory {
 
 	/**
 	 * Return the parent bean factory, or {@code null} if there is none.
+	 * <p>
+	 * 返回父BeanFactory，如果没有则返回{@code null}。
+	 * </p>
 	 */
 	@Nullable
 	BeanFactory getParentBeanFactory();
@@ -44,6 +57,9 @@ public interface HierarchicalBeanFactory extends BeanFactory {
 	 * ignoring beans defined in ancestor contexts.
 	 * <p>This is an alternative to {@code containsBean}, ignoring a bean
 	 * of the given name from an ancestor bean factory.
+	 * <p>
+	 * 判断当前本地BeanFactory是否包含指定名称的Bean，不考虑父工厂中的Bean。
+	 * </p>
 	 * @param name the name of the bean to query
 	 * @return whether a bean with the given name is defined in the local factory
 	 * @see BeanFactory#containsBean

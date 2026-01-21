@@ -94,6 +94,28 @@ import org.springframework.lang.Nullable;
  * <li>a custom destroy-method definition
  * </ol>
  *
+ * <p>
+ * Spring Bean容器的根接口。
+ * </p>
+ * <p>
+ * 该接口定义了Spring IoC容器的最基本功能，包括Bean的获取、类型判断、作用域判断、别名管理等。
+ * </p>
+ * <p>
+ * BeanFactory作为应用组件的中央注册表，集中管理和配置应用组件，支持依赖注入、生命周期管理等核心特性。
+ * </p>
+ * <p>
+ * 常见实现包括XmlBeanFactory、ApplicationContext等，实际开发中多使用其子接口。
+ * </p>
+ * <p>
+ * 支持多种作用域（如单例、原型、request、session等），并可通过父子工厂实现分层管理。
+ * </p>
+ * <p>
+ * 推荐通过依赖注入方式获取Bean，减少直接查找。
+ * </p>
+ * <p>
+ * 作为Spring框架的核心接口，BeanFactory负责管理和提供应用中的所有Bean对象，是实现依赖注入和控制反转的基础。
+ * </p>
+ *
  * @author Rod Johnson
  * @author Juergen Hoeller
  * @author Chris Beams
@@ -115,238 +137,282 @@ import org.springframework.lang.Nullable;
  */
 public interface BeanFactory {
 
-	/**
-	 * Used to dereference a {@link FactoryBean} instance and distinguish it from
-	 * beans <i>created</i> by the FactoryBean. For example, if the bean named
-	 * {@code myJndiObject} is a FactoryBean, getting {@code &myJndiObject}
-	 * will return the factory, not the instance returned by the factory.
-	 */
-	String FACTORY_BEAN_PREFIX = "&";
+    /**
+     * Used to dereference a {@link FactoryBean} instance and distinguish it from
+     * beans <i>created</i> by the FactoryBean. For example, if the bean named
+     * {@code myJndiObject} is a FactoryBean, getting {@code &myJndiObject}
+     * will return the factory, not the instance returned by the factory.
+     * <p>
+     * 用于获取{@link FactoryBean}本身，而不是其创建的Bean实例。例如，名为{@code myJndiObject}的Bean是FactoryBean，使用{@code &myJndiObject}可获取工厂本身。
+     * </p>
+     */
+    String FACTORY_BEAN_PREFIX = "&";
 
+    /**
+     * Return an instance, which may be shared or independent, of the specified bean.
+     * <p>This method allows a Spring BeanFactory to be used as a replacement for the
+     * Singleton or Prototype design pattern. Callers may retain references to
+     * returned objects in the case of Singleton beans.
+     * <p>Translates aliases back to the corresponding canonical bean name.
+     * Will ask the parent factory if the bean cannot be found in this factory instance.
+     * <p>
+     * 返回指定名称的Bean实例，可能是共享的（单例）或独立的（原型）。允许BeanFactory替代单例或原型设计模式。支持别名解析，找不到时会向父工厂查找。
+     * </p>
+     * @param name the name of the bean to retrieve
+     * @return an instance of the bean
+     * @throws NoSuchBeanDefinitionException if there is no bean with the specified name
+     * @throws BeansException if the bean could not be obtained
+     */
+    Object getBean(String name) throws BeansException;
 
-	/**
-	 * Return an instance, which may be shared or independent, of the specified bean.
-	 * <p>This method allows a Spring BeanFactory to be used as a replacement for the
-	 * Singleton or Prototype design pattern. Callers may retain references to
-	 * returned objects in the case of Singleton beans.
-	 * <p>Translates aliases back to the corresponding canonical bean name.
-	 * Will ask the parent factory if the bean cannot be found in this factory instance.
-	 * @param name the name of the bean to retrieve
-	 * @return an instance of the bean
-	 * @throws NoSuchBeanDefinitionException if there is no bean with the specified name
-	 * @throws BeansException if the bean could not be obtained
-	 */
-	Object getBean(String name) throws BeansException;
+    /**
+     * Return an instance, which may be shared or independent, of the specified bean.
+     * <p>Behaves the same as {@link #getBean(String)}, but provides a measure of type
+     * safety by throwing a BeanNotOfRequiredTypeException if the bean is not of the
+     * required type. This means that ClassCastException can't be thrown on casting
+     * the result correctly, as can happen with {@link #getBean(String)}.
+     * <p>Translates aliases back to the corresponding canonical bean name.
+     * Will ask the parent factory if the bean cannot be found in this factory instance.
+     * <p>
+     * 返回指定名称且类型匹配的Bean实例。若类型不符则抛出BeanNotOfRequiredTypeException，避免ClassCastException。支持别名解析，找不到时会向父工厂查找。
+     * </p>
+     * @param name the name of the bean to retrieve
+     * @param requiredType type the bean must match; can be an interface or superclass
+     * @return an instance of the bean
+     * @throws NoSuchBeanDefinitionException if there is no such bean definition
+     * @throws BeanNotOfRequiredTypeException if the bean is not of the required type
+     * @throws BeansException if the bean could not be created
+     */
+    <T> T getBean(String name, Class<T> requiredType) throws BeansException;
 
-	/**
-	 * Return an instance, which may be shared or independent, of the specified bean.
-	 * <p>Behaves the same as {@link #getBean(String)}, but provides a measure of type
-	 * safety by throwing a BeanNotOfRequiredTypeException if the bean is not of the
-	 * required type. This means that ClassCastException can't be thrown on casting
-	 * the result correctly, as can happen with {@link #getBean(String)}.
-	 * <p>Translates aliases back to the corresponding canonical bean name.
-	 * Will ask the parent factory if the bean cannot be found in this factory instance.
-	 * @param name the name of the bean to retrieve
-	 * @param requiredType type the bean must match; can be an interface or superclass
-	 * @return an instance of the bean
-	 * @throws NoSuchBeanDefinitionException if there is no such bean definition
-	 * @throws BeanNotOfRequiredTypeException if the bean is not of the required type
-	 * @throws BeansException if the bean could not be created
-	 */
-	<T> T getBean(String name, Class<T> requiredType) throws BeansException;
+    /**
+     * Return an instance, which may be shared or independent, of the specified bean.
+     * <p>Allows for specifying explicit constructor arguments / factory method arguments,
+     * overriding the specified default arguments (if any) in the bean definition.
+     * <p>
+     * 返回指定名称的Bean实例，并可指定构造参数或工厂方法参数。仅在创建新实例时生效，若Bean不是原型且传递了参数则抛出异常。
+     * </p>
+     * @param name the name of the bean to retrieve
+     * @param args arguments to use when creating a bean instance using explicit arguments
+     * (only applied when creating a new instance as opposed to retrieving an existing one)
+     * @return an instance of the bean
+     * @throws NoSuchBeanDefinitionException if there is no such bean definition
+     * @throws BeanDefinitionStoreException if arguments have been given but
+     * the affected bean isn't a prototype
+     * @throws BeansException if the bean could not be created
+     * @since 2.5
+     */
+    Object getBean(String name, Object... args) throws BeansException;
 
-	/**
-	 * Return an instance, which may be shared or independent, of the specified bean.
-	 * <p>Allows for specifying explicit constructor arguments / factory method arguments,
-	 * overriding the specified default arguments (if any) in the bean definition.
-	 * @param name the name of the bean to retrieve
-	 * @param args arguments to use when creating a bean instance using explicit arguments
-	 * (only applied when creating a new instance as opposed to retrieving an existing one)
-	 * @return an instance of the bean
-	 * @throws NoSuchBeanDefinitionException if there is no such bean definition
-	 * @throws BeanDefinitionStoreException if arguments have been given but
-	 * the affected bean isn't a prototype
-	 * @throws BeansException if the bean could not be created
-	 * @since 2.5
-	 */
-	Object getBean(String name, Object... args) throws BeansException;
+    /**
+     * Return the bean instance that uniquely matches the given object type, if any.
+     * <p>This method goes into {@link ListableBeanFactory} by-type lookup territory
+     * but may also be translated into a conventional by-name lookup based on the name
+     * of the given type. For more extensive retrieval operations across sets of beans,
+     * use {@link ListableBeanFactory} and/or {@link BeanFactoryUtils}.
+     * <p>
+     * 返回唯一与指定类型匹配的Bean实例。若类型匹配的Bean不存在或不唯一则抛出异常。更复杂的按类型检索建议使用ListableBeanFactory。
+     * </p>
+     * @param requiredType type the bean must match; can be an interface or superclass
+     * @return an instance of the single bean matching the required type
+     * @throws NoSuchBeanDefinitionException if no bean of the given type was found
+     * @throws NoUniqueBeanDefinitionException if more than one bean of the given type was found
+     * @throws BeansException if the bean could not be created
+     * @since 3.0
+     * @see ListableBeanFactory
+     */
+    <T> T getBean(Class<T> requiredType) throws BeansException;
 
-	/**
-	 * Return the bean instance that uniquely matches the given object type, if any.
-	 * <p>This method goes into {@link ListableBeanFactory} by-type lookup territory
-	 * but may also be translated into a conventional by-name lookup based on the name
-	 * of the given type. For more extensive retrieval operations across sets of beans,
-	 * use {@link ListableBeanFactory} and/or {@link BeanFactoryUtils}.
-	 * @param requiredType type the bean must match; can be an interface or superclass
-	 * @return an instance of the single bean matching the required type
-	 * @throws NoSuchBeanDefinitionException if no bean of the given type was found
-	 * @throws NoUniqueBeanDefinitionException if more than one bean of the given type was found
-	 * @throws BeansException if the bean could not be created
-	 * @since 3.0
-	 * @see ListableBeanFactory
-	 */
-	<T> T getBean(Class<T> requiredType) throws BeansException;
+    /**
+     * Return an instance, which may be shared or independent, of the specified bean.
+     * <p>Allows for specifying explicit constructor arguments / factory method arguments,
+     * overriding the specified default arguments (if any) in the bean definition.
+     * <p>This method goes into {@link ListableBeanFactory} by-type lookup territory
+     * but may also be translated into a conventional by-name lookup based on the name
+     * of the given type. For more extensive retrieval operations across sets of beans,
+     * use {@link ListableBeanFactory} and/or {@link BeanFactoryUtils}.
+     * <p>
+     * 返回指定类型的Bean实例，并可指定构造参数或工厂方法参数。仅在创建新实例时生效，若Bean不是原型且传递了参数则抛出异常。
+     * </p>
+     * @param requiredType type the bean must match; can be an interface or superclass
+     * @param args arguments to use when creating a bean instance using explicit arguments
+     * (only applied when creating a new instance as opposed to retrieving an existing one)
+     * @return an instance of the bean
+     * @throws NoSuchBeanDefinitionException if there is no such bean definition
+     * @throws BeanDefinitionStoreException if arguments have been given but
+     * the affected bean isn't a prototype
+     * @throws BeansException if the bean could not be created
+     * @since 4.1
+     */
+    <T> T getBean(Class<T> requiredType, Object... args) throws BeansException;
 
-	/**
-	 * Return an instance, which may be shared or independent, of the specified bean.
-	 * <p>Allows for specifying explicit constructor arguments / factory method arguments,
-	 * overriding the specified default arguments (if any) in the bean definition.
-	 * <p>This method goes into {@link ListableBeanFactory} by-type lookup territory
-	 * but may also be translated into a conventional by-name lookup based on the name
-	 * of the given type. For more extensive retrieval operations across sets of beans,
-	 * use {@link ListableBeanFactory} and/or {@link BeanFactoryUtils}.
-	 * @param requiredType type the bean must match; can be an interface or superclass
-	 * @param args arguments to use when creating a bean instance using explicit arguments
-	 * (only applied when creating a new instance as opposed to retrieving an existing one)
-	 * @return an instance of the bean
-	 * @throws NoSuchBeanDefinitionException if there is no such bean definition
-	 * @throws BeanDefinitionStoreException if arguments have been given but
-	 * the affected bean isn't a prototype
-	 * @throws BeansException if the bean could not be created
-	 * @since 4.1
-	 */
-	<T> T getBean(Class<T> requiredType, Object... args) throws BeansException;
+    /**
+     * Return a provider for the specified bean, allowing for lazy on-demand retrieval
+     * of instances, including availability and uniqueness options.
+     * <p>
+     * 返回指定类型的Bean的提供者（ObjectProvider），支持延迟、按需获取实例。可用于判断Bean的可用性和唯一性。
+     * </p>
+     * @param requiredType type the bean must match; can be an interface or superclass
+     * @return a corresponding provider handle
+     * @since 5.1
+     * @see #getBeanProvider(ResolvableType)
+     */
+    <T> ObjectProvider<T> getBeanProvider(Class<T> requiredType);
 
-	/**
-	 * Return a provider for the specified bean, allowing for lazy on-demand retrieval
-	 * of instances, including availability and uniqueness options.
-	 * @param requiredType type the bean must match; can be an interface or superclass
-	 * @return a corresponding provider handle
-	 * @since 5.1
-	 * @see #getBeanProvider(ResolvableType)
-	 */
-	<T> ObjectProvider<T> getBeanProvider(Class<T> requiredType);
+    /**
+     * Return a provider for the specified bean, allowing for lazy on-demand retrieval
+     * of instances, including availability and uniqueness options.
+     * <p>
+     * 返回指定泛型类型Bean的提供者（ObjectProvider），支持延迟、按需获取实例。不支持集合类型，获取集合建议使用ObjectProvider的流式方法。
+     * </p>
+     * @param requiredType type the bean must match; can be a generic type declaration.
+     * Note that collection types are not supported here, in contrast to reflective
+     * injection points. For programmatically retrieving a list of beans matching a
+     * specific type, specify the actual bean type as an argument here and subsequently
+     * use {@link ObjectProvider#orderedStream()} or its lazy streaming/iteration options.
+     * @return a corresponding provider handle
+     * @since 5.1
+     * @see ObjectProvider#iterator()
+     * @see ObjectProvider#stream()
+     * @see ObjectProvider#orderedStream()
+     */
+    <T> ObjectProvider<T> getBeanProvider(ResolvableType requiredType);
 
-	/**
-	 * Return a provider for the specified bean, allowing for lazy on-demand retrieval
-	 * of instances, including availability and uniqueness options.
-	 * @param requiredType type the bean must match; can be a generic type declaration.
-	 * Note that collection types are not supported here, in contrast to reflective
-	 * injection points. For programmatically retrieving a list of beans matching a
-	 * specific type, specify the actual bean type as an argument here and subsequently
-	 * use {@link ObjectProvider#orderedStream()} or its lazy streaming/iteration options.
-	 * @return a corresponding provider handle
-	 * @since 5.1
-	 * @see ObjectProvider#iterator()
-	 * @see ObjectProvider#stream()
-	 * @see ObjectProvider#orderedStream()
-	 */
-	<T> ObjectProvider<T> getBeanProvider(ResolvableType requiredType);
+    /**
+     * Does this bean factory contain a bean definition or externally registered singleton
+     * instance with the given name?
+     * <p>If the given name is an alias, it will be translated back to the corresponding
+     * canonical bean name.
+     * <p>If this factory is hierarchical, will ask any parent factory if the bean cannot
+     * be found in this factory instance.
+     * <p>If a bean definition or singleton instance matching the given name is found,
+     * this method will return {@code true} whether the named bean definition is concrete
+     * or abstract, lazy or eager, in scope or not. Therefore, note that a {@code true}
+     * return value from this method does not necessarily indicate that {@link #getBean}
+     * will be able to obtain an instance for the same name.
+     * <p>
+     * 判断工厂是否包含指定名称的Bean定义或已注册的单例实例。支持别名解析，找不到时会向父工厂查找。返回true不代表一定能通过getBean获取实例。
+     * </p>
+     * @param name the name of the bean to query
+     * @return whether a bean with the given name is present
+     */
+    boolean containsBean(String name);
 
-	/**
-	 * Does this bean factory contain a bean definition or externally registered singleton
-	 * instance with the given name?
-	 * <p>If the given name is an alias, it will be translated back to the corresponding
-	 * canonical bean name.
-	 * <p>If this factory is hierarchical, will ask any parent factory if the bean cannot
-	 * be found in this factory instance.
-	 * <p>If a bean definition or singleton instance matching the given name is found,
-	 * this method will return {@code true} whether the named bean definition is concrete
-	 * or abstract, lazy or eager, in scope or not. Therefore, note that a {@code true}
-	 * return value from this method does not necessarily indicate that {@link #getBean}
-	 * will be able to obtain an instance for the same name.
-	 * @param name the name of the bean to query
-	 * @return whether a bean with the given name is present
-	 */
-	boolean containsBean(String name);
+    /**
+     * Is this bean a shared singleton? That is, will {@link #getBean} always
+     * return the same instance?
+     * <p>Note: This method returning {@code false} does not clearly indicate
+     * independent instances. It indicates non-singleton instances, which may correspond
+     * to a scoped bean as well. Use the {@link #isPrototype} operation to explicitly
+     * check for independent instances.
+     * <p>Translates aliases back to the corresponding canonical bean name.
+     * Will ask the parent factory if the bean cannot be found in this factory instance.
+     * <p>
+     * 判断指定名称的Bean是否为单例（每次getBean返回同一实例）。返回false不代表一定是独立实例，可能是有作用域的Bean。支持别名解析，找不到时会向父工厂查找。
+     * </p>
+     * @param name the name of the bean to query
+     * @return whether this bean corresponds to a singleton instance
+     * @throws NoSuchBeanDefinitionException if there is no bean with the given name
+     * @see #getBean
+     * @see #isPrototype
+     */
+    boolean isSingleton(String name) throws NoSuchBeanDefinitionException;
 
-	/**
-	 * Is this bean a shared singleton? That is, will {@link #getBean} always
-	 * return the same instance?
-	 * <p>Note: This method returning {@code false} does not clearly indicate
-	 * independent instances. It indicates non-singleton instances, which may correspond
-	 * to a scoped bean as well. Use the {@link #isPrototype} operation to explicitly
-	 * check for independent instances.
-	 * <p>Translates aliases back to the corresponding canonical bean name.
-	 * Will ask the parent factory if the bean cannot be found in this factory instance.
-	 * @param name the name of the bean to query
-	 * @return whether this bean corresponds to a singleton instance
-	 * @throws NoSuchBeanDefinitionException if there is no bean with the given name
-	 * @see #getBean
-	 * @see #isPrototype
-	 */
-	boolean isSingleton(String name) throws NoSuchBeanDefinitionException;
+    /**
+     * Is this bean a prototype? That is, will {@link #getBean} always return
+     * independent instances?
+     * <p>Note: This method returning {@code false} does not clearly indicate
+     * a singleton object. It indicates non-independent instances, which may correspond
+     * to a scoped bean as well. Use the {@link #isSingleton} operation to explicitly
+     * check for a shared singleton instance.
+     * <p>Translates aliases back to the corresponding canonical bean name.
+     * Will ask the parent factory if the bean cannot be found in this factory instance.
+     * <p>
+     * 判断指定名称的Bean是否为原型（每次getBean返回独立实例）。返回false不代表一定是单例，可能是有作用域的Bean。支持别名解析，找不到时会向父工厂查找。
+     * </p>
+     * @param name the name of the bean to query
+     * @return whether this bean will always deliver independent instances
+     * @throws NoSuchBeanDefinitionException if there is no bean with the given name
+     * @since 2.0.3
+     * @see #getBean
+     * @see #isSingleton
+     */
+    boolean isPrototype(String name) throws NoSuchBeanDefinitionException;
 
-	/**
-	 * Is this bean a prototype? That is, will {@link #getBean} always return
-	 * independent instances?
-	 * <p>Note: This method returning {@code false} does not clearly indicate
-	 * a singleton object. It indicates non-independent instances, which may correspond
-	 * to a scoped bean as well. Use the {@link #isSingleton} operation to explicitly
-	 * check for a shared singleton instance.
-	 * <p>Translates aliases back to the corresponding canonical bean name.
-	 * Will ask the parent factory if the bean cannot be found in this factory instance.
-	 * @param name the name of the bean to query
-	 * @return whether this bean will always deliver independent instances
-	 * @throws NoSuchBeanDefinitionException if there is no bean with the given name
-	 * @since 2.0.3
-	 * @see #getBean
-	 * @see #isSingleton
-	 */
-	boolean isPrototype(String name) throws NoSuchBeanDefinitionException;
+    /**
+     * Check whether the bean with the given name matches the specified type.
+     * More specifically, check whether a {@link #getBean} call for the given name
+     * would return an object that is assignable to the specified target type.
+     * <p>Translates aliases back to the corresponding canonical bean name.
+     * Will ask the parent factory if the bean cannot be found in this factory instance.
+     * <p>
+     * 判断指定名称的Bean类型是否与给定类型匹配。支持别名解析，找不到时会向父工厂查找。
+     * </p>
+     * @param name the name of the bean to query
+     * @param typeToMatch the type to match against (as a {@code ResolvableType})
+     * @return {@code true} if the bean type matches,
+     * {@code false} if it doesn't match or cannot be determined yet
+     * @throws NoSuchBeanDefinitionException if there is no bean with the given name
+     * @since 4.2
+     * @see #getBean
+     * @see #getType
+     */
+    boolean isTypeMatch(String name, ResolvableType typeToMatch) throws NoSuchBeanDefinitionException;
 
-	/**
-	 * Check whether the bean with the given name matches the specified type.
-	 * More specifically, check whether a {@link #getBean} call for the given name
-	 * would return an object that is assignable to the specified target type.
-	 * <p>Translates aliases back to the corresponding canonical bean name.
-	 * Will ask the parent factory if the bean cannot be found in this factory instance.
-	 * @param name the name of the bean to query
-	 * @param typeToMatch the type to match against (as a {@code ResolvableType})
-	 * @return {@code true} if the bean type matches,
-	 * {@code false} if it doesn't match or cannot be determined yet
-	 * @throws NoSuchBeanDefinitionException if there is no bean with the given name
-	 * @since 4.2
-	 * @see #getBean
-	 * @see #getType
-	 */
-	boolean isTypeMatch(String name, ResolvableType typeToMatch) throws NoSuchBeanDefinitionException;
+    /**
+     * Check whether the bean with the given name matches the specified type.
+     * More specifically, check whether a {@link #getBean} call for the given name
+     * would return an object that is assignable to the specified target type.
+     * <p>Translates aliases back to the corresponding canonical bean name.
+     * Will ask the parent factory if the bean cannot be found in this factory instance.
+     * <p>
+     * 判断指定名称的Bean类型是否与给定Class类型匹配。支持别名解析，找不到时会向父工厂查找。
+     * </p>
+     * @param name the name of the bean to query
+     * @param typeToMatch the type to match against (as a {@code Class})
+     * @return {@code true} if the bean type matches,
+     * {@code false} if it doesn't match or cannot be determined yet
+     * @throws NoSuchBeanDefinitionException if there is no bean with the given name
+     * @since 2.0.1
+     * @see #getBean
+     * @see #getType
+     */
+    boolean isTypeMatch(String name, Class<?> typeToMatch) throws NoSuchBeanDefinitionException;
 
-	/**
-	 * Check whether the bean with the given name matches the specified type.
-	 * More specifically, check whether a {@link #getBean} call for the given name
-	 * would return an object that is assignable to the specified target type.
-	 * <p>Translates aliases back to the corresponding canonical bean name.
-	 * Will ask the parent factory if the bean cannot be found in this factory instance.
-	 * @param name the name of the bean to query
-	 * @param typeToMatch the type to match against (as a {@code Class})
-	 * @return {@code true} if the bean type matches,
-	 * {@code false} if it doesn't match or cannot be determined yet
-	 * @throws NoSuchBeanDefinitionException if there is no bean with the given name
-	 * @since 2.0.1
-	 * @see #getBean
-	 * @see #getType
-	 */
-	boolean isTypeMatch(String name, Class<?> typeToMatch) throws NoSuchBeanDefinitionException;
+    /**
+     * Determine the type of the bean with the given name. More specifically,
+     * determine the type of object that {@link #getBean} would return for the given name.
+     * <p>For a {@link FactoryBean}, return the type of object that the FactoryBean creates,
+     * as exposed by {@link FactoryBean#getObjectType()}.
+     * <p>Translates aliases back to the corresponding canonical bean name.
+     * Will ask the parent factory if the bean cannot be found in this factory instance.
+     * <p>
+     * 获取指定名称Bean的类型。FactoryBean返回其创建对象的类型。支持别名解析，找不到时会向父工厂查找。
+     * </p>
+     * @param name the name of the bean to query
+     * @return the type of the bean, or {@code null} if not determinable
+     * @throws NoSuchBeanDefinitionException if there is no bean with the given name
+     * @since 1.1.2
+     * @see #getBean
+     * @see #isTypeMatch
+     */
+    @Nullable
+    Class<?> getType(String name) throws NoSuchBeanDefinitionException;
 
-	/**
-	 * Determine the type of the bean with the given name. More specifically,
-	 * determine the type of object that {@link #getBean} would return for the given name.
-	 * <p>For a {@link FactoryBean}, return the type of object that the FactoryBean creates,
-	 * as exposed by {@link FactoryBean#getObjectType()}.
-	 * <p>Translates aliases back to the corresponding canonical bean name.
-	 * Will ask the parent factory if the bean cannot be found in this factory instance.
-	 * @param name the name of the bean to query
-	 * @return the type of the bean, or {@code null} if not determinable
-	 * @throws NoSuchBeanDefinitionException if there is no bean with the given name
-	 * @since 1.1.2
-	 * @see #getBean
-	 * @see #isTypeMatch
-	 */
-	@Nullable
-	Class<?> getType(String name) throws NoSuchBeanDefinitionException;
-
-	/**
-	 * Return the aliases for the given bean name, if any.
-	 * All of those aliases point to the same bean when used in a {@link #getBean} call.
-	 * <p>If the given name is an alias, the corresponding original bean name
-	 * and other aliases (if any) will be returned, with the original bean name
-	 * being the first element in the array.
-	 * <p>Will ask the parent factory if the bean cannot be found in this factory instance.
-	 * @param name the bean name to check for aliases
-	 * @return the aliases, or an empty array if none
-	 * @see #getBean
-	 */
-	String[] getAliases(String name);
+    /**
+     * Return the aliases for the given bean name, if any.
+     * All of those aliases point to the same bean when used in a {@link #getBean} call.
+     * <p>If the given name is an alias, the corresponding original bean name
+     * and other aliases (if any) will be returned, with the original bean name
+     * being the first element in the array.
+     * <p>Will ask the parent factory if the bean cannot be found in this factory instance.
+     * <p>
+     * 获取指定名称Bean的所有别名。若参数为别名，则返回原始名称及所有别名，原始名称为数组首位。找不到时会向父工厂查找。
+     * </p>
+     * @param name the bean name to check for aliases
+     * @return the aliases, or an empty array if none
+     * @see #getBean
+     */
+    String[] getAliases(String name);
 
 }

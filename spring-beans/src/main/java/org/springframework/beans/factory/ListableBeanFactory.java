@@ -49,6 +49,7 @@ import org.springframework.lang.Nullable;
  * and {@code containsBeanDefinition}, the methods in this interface
  * are not designed for frequent invocation. Implementations may be slow.
  *
+ * <p>扩展 BeanFactory，可枚举当前工厂定义的所有 Bean（不含层级），便于按类型、注解或名称批量查询。
  * @author Rod Johnson
  * @author Juergen Hoeller
  * @since 16 April 2001
@@ -62,6 +63,7 @@ public interface ListableBeanFactory extends BeanFactory {
 	 * <p>Does not consider any hierarchy this factory may participate in,
 	 * and ignores any singleton beans that have been registered by
 	 * other means than bean definitions.
+	 * <p>检查当前工厂中是否存在指定名称的 Bean 定义，不包含层级工厂且忽略非定义方式注册的单例。
 	 * @param beanName the name of the bean to look for
 	 * @return if this bean factory contains a bean definition with the given name
 	 * @see #containsBean
@@ -73,6 +75,7 @@ public interface ListableBeanFactory extends BeanFactory {
 	 * <p>Does not consider any hierarchy this factory may participate in,
 	 * and ignores any singleton beans that have been registered by
 	 * other means than bean definitions.
+	 * <p>返回当前工厂中定义的 Bean 数量，不包含层级工厂且忽略通过其他方式注册的单例。
 	 * @return the number of beans defined in the factory
 	 */
 	int getBeanDefinitionCount();
@@ -84,6 +87,7 @@ public interface ListableBeanFactory extends BeanFactory {
 	 * other means than bean definitions.
 	 * @return the names of all beans defined in this factory,
 	 * or an empty array if none defined
+	 * <p>返回当前工厂中所有定义的 Bean 名称，不包含层级工厂且忽略非定义方式注册的单例。
 	 */
 	String[] getBeanDefinitionNames();
 
@@ -106,6 +110,7 @@ public interface ListableBeanFactory extends BeanFactory {
 	 * result will be the same as for {@code getBeanNamesForType(type, true, true)}.
 	 * <p>Bean names returned by this method should always return bean names <i>in the
 	 * order of definition</i> in the backend configuration, as far as possible.
+	 * <p>根据 Bean 定义或 FactoryBean 的对象类型，返回与给定 ResolvableType 匹配的 Bean 名称列表（含子类），不考虑父工厂。
 	 * @param type the generically typed class or interface to match
 	 * @return the names of beans (or objects created by FactoryBeans) matching
 	 * the given object type (including subclasses), or an empty array if none
@@ -135,6 +140,7 @@ public interface ListableBeanFactory extends BeanFactory {
 	 * result will be the same as for {@code getBeanNamesForType(type, true, true)}.
 	 * <p>Bean names returned by this method should always return bean names <i>in the
 	 * order of definition</i> in the backend configuration, as far as possible.
+	 * <p>返回与给定类型匹配的 Bean 名称（含子类），会初始化 FactoryBean，但不考虑父工厂。
 	 * @param type the class or interface to match, or {@code null} for all bean names
 	 * @return the names of beans (or objects created by FactoryBeans) matching
 	 * the given object type (including subclasses), or an empty array if none
@@ -161,6 +167,7 @@ public interface ListableBeanFactory extends BeanFactory {
 	 * by other means than bean definitions.
 	 * <p>Bean names returned by this method should always return bean names <i>in the
 	 * order of definition</i> in the backend configuration, as far as possible.
+	 * <p>返回与给定类型匹配的 Bean 名称，可控制是否包含非单例及是否允许急切初始化，不考虑父工厂。
 	 * @param type the class or interface to match, or {@code null} for all bean names
 	 * @param includeNonSingletons whether to include prototype or scoped beans too
 	 * or just singletons (also applies to FactoryBeans)
@@ -196,6 +203,7 @@ public interface ListableBeanFactory extends BeanFactory {
 	 * <p>The Map returned by this method should always return bean names and
 	 * corresponding bean instances <i>in the order of definition</i> in the
 	 * backend configuration, as far as possible.
+	 * <p>根据定义或 FactoryBean 类型，返回与给定类型匹配的 Bean 实例 Map（键为名称，值为实例），不考虑父工厂。
 	 * @param type the class or interface to match, or {@code null} for all concrete beans
 	 * @return a Map with the matching beans, containing the bean names as
 	 * keys and the corresponding bean instances as values
@@ -225,6 +233,7 @@ public interface ListableBeanFactory extends BeanFactory {
 	 * <p>The Map returned by this method should always return bean names and
 	 * corresponding bean instances <i>in the order of definition</i> in the
 	 * backend configuration, as far as possible.
+	 * <p>返回与给定类型匹配的 Bean 实例 Map，可控制是否包含非单例及是否允许急切初始化，不考虑父工厂。
 	 * @param type the class or interface to match, or {@code null} for all concrete beans
 	 * @param includeNonSingletons whether to include prototype or scoped beans too
 	 * or just singletons (also applies to FactoryBeans)
@@ -247,6 +256,7 @@ public interface ListableBeanFactory extends BeanFactory {
 	 * type, without creating corresponding bean instances yet.
 	 * <p>Note that this method considers objects created by FactoryBeans, which means
 	 * that FactoryBeans will get initialized in order to determine their object type.
+	 * <p>查找带指定注解的所有 Bean 名称，在判定类型时会初始化 FactoryBean。
 	 * @param annotationType the type of annotation to look for
 	 * @return the names of all matching beans
 	 * @since 4.0
@@ -259,6 +269,7 @@ public interface ListableBeanFactory extends BeanFactory {
 	 * returning a Map of bean names with corresponding bean instances.
 	 * <p>Note that this method considers objects created by FactoryBeans, which means
 	 * that FactoryBeans will get initialized in order to determine their object type.
+	 * <p>查找带指定注解的所有 Bean，并返回名称到实例的映射，在判定类型时会初始化 FactoryBean。
 	 * @param annotationType the type of annotation to look for
 	 * @return a Map with the matching beans, containing the bean names as
 	 * keys and the corresponding bean instances as values
@@ -272,6 +283,7 @@ public interface ListableBeanFactory extends BeanFactory {
 	 * Find an {@link Annotation} of {@code annotationType} on the specified bean,
 	 * traversing its interfaces and super classes if no annotation can be found on
 	 * the given class itself.
+	 * <p>在指定 Bean 上查找给定类型的注解，若类本身没有则遍历接口和父类；找不到 Bean 会抛出异常。
 	 * @param beanName the name of the bean to look for annotations on
 	 * @param annotationType the type of annotation to look for
 	 * @return the annotation of the given type if found, or {@code null} otherwise

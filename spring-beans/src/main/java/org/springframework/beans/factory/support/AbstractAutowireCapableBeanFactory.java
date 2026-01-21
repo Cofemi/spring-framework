@@ -106,6 +106,12 @@ import org.springframework.util.StringUtils;
  * {@link BeanDefinitionRegistry} interfaces, which represent the API and SPI
  * view of such a factory, respectively.
  *
+ * <p>该类是实现默认Bean创建的抽象Bean工厂基类,具备RootBeanDefinition类
+ * 指定的所有功能。除了实现AbstractBeanFactory的createBean方法外,还实现了
+ * AutowireCapableBeanFactory接口。提供Bean创建(包括构造函数解析)、属性填充、
+ * 依赖注入(包括自动装配)和初始化等功能。处理运行时Bean引用、解析托管集合、
+ * 调用初始化方法等,支持构造函数自动装配、按名称自动装配和按类型自动装配属性。
+ *
  * @author Rod Johnson
  * @author Juergen Hoeller
  * @author Rob Harrop
@@ -121,53 +127,55 @@ import org.springframework.util.StringUtils;
 public abstract class AbstractAutowireCapableBeanFactory extends AbstractBeanFactory
 		implements AutowireCapableBeanFactory {
 
-	/** Strategy for creating bean instances. */
+	/** Bean实例化策略 */
 	private InstantiationStrategy instantiationStrategy = new CglibSubclassingInstantiationStrategy();
 
-	/** Resolver strategy for method parameter names. */
+	/**
+	 * 方法参数名发现器
+	 * */
 	@Nullable
 	private ParameterNameDiscoverer parameterNameDiscoverer = new DefaultParameterNameDiscoverer();
 
-	/** Whether to automatically try to resolve circular references between beans. */
+	/** 是否允许自动解析Bean之间的循环引用 */
 	private boolean allowCircularReferences = true;
 
 	/**
-	 * Whether to resort to injecting a raw bean instance in case of circular reference,
-	 * even if the injected bean eventually got wrapped.
+	 * 当出现循环引用时,是否允许注入未完全包装的原始Bean实例。
+	 * 即使注入的Bean最终会被包装(例如通过AOP自动代理),也允许注入原始实例。
 	 */
 	private boolean allowRawInjectionDespiteWrapping = false;
 
 	/**
-	 * Dependency types to ignore on dependency check and autowire, as Set of
-	 * Class objects: for example, String. Default is none.
+	 * 在依赖检查和自动装配时要忽略的依赖类型,作为Class对象的集合。
+	 * 例如String类型。默认为空集。
 	 */
 	private final Set<Class<?>> ignoredDependencyTypes = new HashSet<>();
 
 	/**
-	 * Dependency interfaces to ignore on dependency check and autowire, as Set of
-	 * Class objects. By default, only the BeanFactory interface is ignored.
+	 * 在依赖检查和自动装配时要忽略的依赖接口,作为Class对象的集合。
+	 * 默认只忽略BeanFactory接口。
 	 */
 	private final Set<Class<?>> ignoredDependencyInterfaces = new HashSet<>();
 
 	/**
-	 * The name of the currently created bean, for implicit dependency registration
-	 * on getBean etc invocations triggered from a user-specified Supplier callback.
+	 * 当前正在创建的Bean的名称,用于隐式依赖注册。
+	 * 当从用户指定的Supplier回调触发getBean等调用时使用。
 	 */
 	private final NamedThreadLocal<String> currentlyCreatedBean = new NamedThreadLocal<>("Currently created bean");
 
-	/** Cache of unfinished FactoryBean instances: FactoryBean name to BeanWrapper. */
+	/** 未完成的FactoryBean实例缓存:FactoryBean名称到BeanWrapper的映射 */
 	private final ConcurrentMap<String, BeanWrapper> factoryBeanInstanceCache = new ConcurrentHashMap<>();
 
-	/** Cache of candidate factory methods per factory class. */
+	/** 工厂类的候选工厂方法缓存 */
 	private final ConcurrentMap<Class<?>, Method[]> factoryMethodCandidateCache = new ConcurrentHashMap<>();
 
-	/** Cache of filtered PropertyDescriptors: bean Class to PropertyDescriptor array. */
+	/** 过滤后的属性描述符缓存:Bean类到PropertyDescriptor数组的映射 */
 	private final ConcurrentMap<Class<?>, PropertyDescriptor[]> filteredPropertyDescriptorsCache =
 			new ConcurrentHashMap<>();
 
 
 	/**
-	 * Create a new AbstractAutowireCapableBeanFactory.
+	 * 创建一个新的AbstractAutowireCapableBeanFactory实例。
 	 */
 	public AbstractAutowireCapableBeanFactory() {
 		super();
@@ -177,8 +185,8 @@ public abstract class AbstractAutowireCapableBeanFactory extends AbstractBeanFac
 	}
 
 	/**
-	 * Create a new AbstractAutowireCapableBeanFactory with the given parent.
-	 * @param parentBeanFactory parent bean factory, or {@code null} if none
+	 * 创建一个新的AbstractAutowireCapableBeanFactory实例,并指定父Bean工厂。
+	 * @param parentBeanFactory 父Bean工厂,如果没有则为null
 	 */
 	public AbstractAutowireCapableBeanFactory(@Nullable BeanFactory parentBeanFactory) {
 		this();
@@ -187,8 +195,7 @@ public abstract class AbstractAutowireCapableBeanFactory extends AbstractBeanFac
 
 
 	/**
-	 * Set the instantiation strategy to use for creating bean instances.
-	 * Default is CglibSubclassingInstantiationStrategy.
+	 * 设置Bean实例的实例化策略。默认为CglibSubclassingInstantiationStrategy。
 	 * @see CglibSubclassingInstantiationStrategy
 	 */
 	public void setInstantiationStrategy(InstantiationStrategy instantiationStrategy) {
@@ -196,24 +203,22 @@ public abstract class AbstractAutowireCapableBeanFactory extends AbstractBeanFac
 	}
 
 	/**
-	 * Return the instantiation strategy to use for creating bean instances.
+	 * 获取用于创建Bean实例的实例化策略。
 	 */
 	protected InstantiationStrategy getInstantiationStrategy() {
 		return this.instantiationStrategy;
 	}
 
 	/**
-	 * Set the ParameterNameDiscoverer to use for resolving method parameter
-	 * names if needed (e.g. for constructor names).
-	 * <p>Default is a {@link DefaultParameterNameDiscoverer}.
+	 * 设置ParameterNameDiscoverer用于解析方法参数名(例如构造函数参数)。
+	 * 默认为DefaultParameterNameDiscoverer。
 	 */
 	public void setParameterNameDiscoverer(@Nullable ParameterNameDiscoverer parameterNameDiscoverer) {
 		this.parameterNameDiscoverer = parameterNameDiscoverer;
 	}
 
 	/**
-	 * Return the ParameterNameDiscoverer to use for resolving method parameter
-	 * names if needed.
+	 * 获取用于解析方法参数名的ParameterNameDiscoverer。
 	 */
 	@Nullable
 	protected ParameterNameDiscoverer getParameterNameDiscoverer() {
@@ -221,34 +226,20 @@ public abstract class AbstractAutowireCapableBeanFactory extends AbstractBeanFac
 	}
 
 	/**
-	 * Set whether to allow circular references between beans - and automatically
-	 * try to resolve them.
-	 * <p>Note that circular reference resolution means that one of the involved beans
-	 * will receive a reference to another bean that is not fully initialized yet.
-	 * This can lead to subtle and not-so-subtle side effects on initialization;
-	 * it does work fine for many scenarios, though.
-	 * <p>Default is "true". Turn this off to throw an exception when encountering
-	 * a circular reference, disallowing them completely.
-	 * <p><b>NOTE:</b> It is generally recommended to not rely on circular references
-	 * between your beans. Refactor your application logic to have the two beans
-	 * involved delegate to a third bean that encapsulates their common logic.
+	 * 设置是否允许Bean之间的循环引用。注意循环引用解析意味着其中一个Bean会
+	 * 接收到另一个未完全初始化的Bean的引用,这可能导致初始化时的微妙副作用,但在许多
+	 * 场景中能正常工作。默认为true。设置为false时,遇到循环引用会抛异常。
 	 */
 	public void setAllowCircularReferences(boolean allowCircularReferences) {
 		this.allowCircularReferences = allowCircularReferences;
 	}
 
 	/**
-	 * Set whether to allow the raw injection of a bean instance into some other
-	 * bean's property, despite the injected bean eventually getting wrapped
-	 * (for example, through AOP auto-proxying).
-	 * <p>This will only be used as a last resort in case of a circular reference
-	 * that cannot be resolved otherwise: essentially, preferring a raw instance
-	 * getting injected over a failure of the entire bean wiring process.
-	 * <p>Default is "false", as of Spring 2.0. Turn this on to allow for non-wrapped
-	 * raw beans injected into some of your references, which was Spring 1.2's
-	 * (arguably unclean) default behavior.
-	 * <p><b>NOTE:</b> It is generally recommended to not rely on circular references
-	 * between your beans, in particular with auto-proxying involved.
+	 * 设置是否允许将原始Bean实例注入到其他Bean中,即使该注入的Bean
+	 * 最终会被包装(例如通过AOP自动代理)。这仅在循环引用无法以其他方式解决时作为
+	 * 最后手段使用。默认为false。设置为true时允许向某些引用注入非包装的原始Bean,
+	 * 这是Spring 1.2的(可能不太干净的)默认行为。不建议依赖Bean之间的循环引用,
+	 * 特别是涉及自动代理的情况。
 	 * @see #setAllowCircularReferences
 	 */
 	public void setAllowRawInjectionDespiteWrapping(boolean allowRawInjectionDespiteWrapping) {
@@ -256,20 +247,17 @@ public abstract class AbstractAutowireCapableBeanFactory extends AbstractBeanFac
 	}
 
 	/**
-	 * Ignore the given dependency type for autowiring:
-	 * for example, String. Default is none.
+	 * 忽略自动装配和依赖检查时的给定依赖类型,例如String类型。默认为空。
 	 */
 	public void ignoreDependencyType(Class<?> type) {
 		this.ignoredDependencyTypes.add(type);
 	}
 
 	/**
-	 * Ignore the given dependency interface for autowiring.
-	 * <p>This will typically be used by application contexts to register
-	 * dependencies that are resolved in other ways, like BeanFactory through
-	 * BeanFactoryAware or ApplicationContext through ApplicationContextAware.
-	 * <p>By default, only the BeanFactoryAware interface is ignored.
-	 * For further types to ignore, invoke this method for each type.
+	 * 忽略自动装配时的给定依赖接口。通常用于应用上下文注册以其他方式解析的
+	 * 依赖,如通过BeanFactoryAware的BeanFactory或通过ApplicationContextAware的
+	 * ApplicationContext。默认只忽略BeanFactoryAware接口,如需忽略其他类型应多次
+	 * 调用此方法。
 	 * @see org.springframework.beans.factory.BeanFactoryAware
 	 * @see org.springframework.context.ApplicationContextAware
 	 */
@@ -279,6 +267,7 @@ public abstract class AbstractAutowireCapableBeanFactory extends AbstractBeanFac
 
 	@Override
 	public void copyConfigurationFrom(ConfigurableBeanFactory otherFactory) {
+		// 从另一个工厂复制配置
 		super.copyConfigurationFrom(otherFactory);
 		if (otherFactory instanceof AbstractAutowireCapableBeanFactory) {
 			AbstractAutowireCapableBeanFactory otherAutowireFactory =
@@ -292,7 +281,7 @@ public abstract class AbstractAutowireCapableBeanFactory extends AbstractBeanFac
 
 
 	//-------------------------------------------------------------------------
-	// Typical methods for creating and populating external bean instances
+	// 创建和填充外部Bean实例的典型方法
 	//-------------------------------------------------------------------------
 
 	@Override
@@ -308,6 +297,7 @@ public abstract class AbstractAutowireCapableBeanFactory extends AbstractBeanFac
 	@Override
 	public void autowireBean(Object existingBean) {
 		// Use non-singleton bean definition, to avoid registering bean as dependent bean.
+		// 对已存在的Bean进行自动装配
 		RootBeanDefinition bd = new RootBeanDefinition(ClassUtils.getUserClass(existingBean));
 		bd.setScope(SCOPE_PROTOTYPE);
 		bd.allowCaching = ClassUtils.isCacheSafe(bd.getBeanClass(), getBeanClassLoader());
@@ -318,6 +308,7 @@ public abstract class AbstractAutowireCapableBeanFactory extends AbstractBeanFac
 
 	@Override
 	public Object configureBean(Object existingBean, String beanName) throws BeansException {
+		// 配置已存在的Bean,包括依赖注入和初始化
 		markBeanAsCreated(beanName);
 		BeanDefinition mbd = getMergedBeanDefinition(beanName);
 		RootBeanDefinition bd = null;
@@ -340,7 +331,7 @@ public abstract class AbstractAutowireCapableBeanFactory extends AbstractBeanFac
 
 
 	//-------------------------------------------------------------------------
-	// Specialized methods for fine-grained control over the bean lifecycle
+	// 对Bean生命周期进行细粒度控制的专门方法
 	//-------------------------------------------------------------------------
 
 	@Override
@@ -353,6 +344,7 @@ public abstract class AbstractAutowireCapableBeanFactory extends AbstractBeanFac
 
 	@Override
 	public Object autowire(Class<?> beanClass, int autowireMode, boolean dependencyCheck) throws BeansException {
+		// 对给定类进行自动装配并返回Bean实例
 		// Use non-singleton bean definition, to avoid registering bean as dependent bean.
 		RootBeanDefinition bd = new RootBeanDefinition(beanClass, autowireMode, dependencyCheck);
 		bd.setScope(SCOPE_PROTOTYPE);
@@ -377,6 +369,7 @@ public abstract class AbstractAutowireCapableBeanFactory extends AbstractBeanFac
 	@Override
 	public void autowireBeanProperties(Object existingBean, int autowireMode, boolean dependencyCheck)
 			throws BeansException {
+		// 对已存在的Bean的属性进行自动装配
 
 		if (autowireMode == AUTOWIRE_CONSTRUCTOR) {
 			throw new IllegalArgumentException("AUTOWIRE_CONSTRUCTOR not supported for existing bean instance");
@@ -392,6 +385,7 @@ public abstract class AbstractAutowireCapableBeanFactory extends AbstractBeanFac
 
 	@Override
 	public void applyBeanPropertyValues(Object existingBean, String beanName) throws BeansException {
+		// 应用Bean的属性值
 		markBeanAsCreated(beanName);
 		BeanDefinition bd = getMergedBeanDefinition(beanName);
 		BeanWrapper bw = new BeanWrapperImpl(existingBean);
@@ -401,13 +395,14 @@ public abstract class AbstractAutowireCapableBeanFactory extends AbstractBeanFac
 
 	@Override
 	public Object initializeBean(Object existingBean, String beanName) {
+		// 初始化已存在的Bean
 		return initializeBean(beanName, existingBean, null);
 	}
 
 	@Override
 	public Object applyBeanPostProcessorsBeforeInitialization(Object existingBean, String beanName)
 			throws BeansException {
-
+		// 应用所有注册的BeanPostProcessor的初始化前回调
 		Object result = existingBean;
 		for (BeanPostProcessor processor : getBeanPostProcessors()) {
 			Object current = processor.postProcessBeforeInitialization(result, beanName);
@@ -422,7 +417,7 @@ public abstract class AbstractAutowireCapableBeanFactory extends AbstractBeanFac
 	@Override
 	public Object applyBeanPostProcessorsAfterInitialization(Object existingBean, String beanName)
 			throws BeansException {
-
+		// 应用所有注册的BeanPostProcessor的初始化后回调
 		Object result = existingBean;
 		for (BeanPostProcessor processor : getBeanPostProcessors()) {
 			Object current = processor.postProcessAfterInitialization(result, beanName);
@@ -436,16 +431,18 @@ public abstract class AbstractAutowireCapableBeanFactory extends AbstractBeanFac
 
 	@Override
 	public void destroyBean(Object existingBean) {
+		// 销毁已存在的Bean实例
 		new DisposableBeanAdapter(existingBean, getBeanPostProcessors(), getAccessControlContext()).destroy();
 	}
 
 
 	//-------------------------------------------------------------------------
-	// Delegate methods for resolving injection points
+	// 用于解析注入点的委托方法
 	//-------------------------------------------------------------------------
 
 	@Override
 	public Object resolveBeanByName(String name, DependencyDescriptor descriptor) {
+		// 根据名称解析Bean依赖
 		InjectionPoint previousInjectionPoint = ConstructorResolver.setCurrentInjectionPoint(descriptor);
 		try {
 			return getBean(name, descriptor.getDependencyType());
@@ -458,17 +455,18 @@ public abstract class AbstractAutowireCapableBeanFactory extends AbstractBeanFac
 	@Override
 	@Nullable
 	public Object resolveDependency(DependencyDescriptor descriptor, @Nullable String requestingBeanName) throws BeansException {
+		// 解析依赖描述符对应的Bean
 		return resolveDependency(descriptor, requestingBeanName, null, null);
 	}
 
 
 	//---------------------------------------------------------------------
-	// Implementation of relevant AbstractBeanFactory template methods
+	// AbstractBeanFactory模板方法的实现
 	//---------------------------------------------------------------------
 
 	/**
-	 * Central method of this class: creates a bean instance,
-	 * populates the bean instance, applies post-processors, etc.
+	 * 本类的核心方法:创建Bean实例、填充Bean实例、应用后处理器等。
+	 * 这是Bean创建的主要入口点。
 	 * @see #doCreateBean
 	 */
 	@Override
@@ -480,6 +478,7 @@ public abstract class AbstractAutowireCapableBeanFactory extends AbstractBeanFac
 		}
 		RootBeanDefinition mbdToUse = mbd;
 
+		// 确保在此时Bean类被解析,以及在动态解析Class的情况下克隆Bean定义
 		// Make sure bean class is actually resolved at this point, and
 		// clone the bean definition in case of a dynamically resolved Class
 		// which cannot be stored in the shared merged bean definition.
@@ -489,6 +488,7 @@ public abstract class AbstractAutowireCapableBeanFactory extends AbstractBeanFac
 			mbdToUse.setBeanClass(resolvedClass);
 		}
 
+		// 准备方法覆盖
 		// Prepare method overrides.
 		try {
 			mbdToUse.prepareMethodOverrides();
@@ -499,6 +499,7 @@ public abstract class AbstractAutowireCapableBeanFactory extends AbstractBeanFac
 		}
 
 		try {
+			// 给BeanPostProcessors一个机会返回代理而不是目标Bean实例
 			// Give BeanPostProcessors a chance to return a proxy instead of the target bean instance.
 			Object bean = resolveBeforeInstantiation(beanName, mbdToUse);
 			if (bean != null) {
@@ -529,6 +530,9 @@ public abstract class AbstractAutowireCapableBeanFactory extends AbstractBeanFac
 	}
 
 	/**
+	 * 实际创建指定的Bean。前处理已经在此时点执行,例如检查postProcessBeforeInstantiation回调。
+	 * 区分默认Bean实例化、工厂方法的使用和构造函数自动装配。
+	 *
 	 * Actually create the specified bean. Pre-creation processing has already happened
 	 * at this point, e.g. checking {@code postProcessBeforeInstantiation} callbacks.
 	 * <p>Differentiates between default bean instantiation, use of a
@@ -545,6 +549,7 @@ public abstract class AbstractAutowireCapableBeanFactory extends AbstractBeanFac
 	protected Object doCreateBean(String beanName, RootBeanDefinition mbd, @Nullable Object[] args)
 			throws BeanCreationException {
 
+		// 实例化Bean
 		// Instantiate the bean.
 		BeanWrapper instanceWrapper = null;
 		if (mbd.isSingleton()) {
@@ -559,6 +564,7 @@ public abstract class AbstractAutowireCapableBeanFactory extends AbstractBeanFac
 			mbd.resolvedTargetType = beanType;
 		}
 
+		// 允许后处理器修改合并后的Bean定义
 		// Allow post-processors to modify the merged bean definition.
 		synchronized (mbd.postProcessingLock) {
 			if (!mbd.postProcessed) {
@@ -573,6 +579,7 @@ public abstract class AbstractAutowireCapableBeanFactory extends AbstractBeanFac
 			}
 		}
 
+		// 急速缓存单例以便能够解析循环引用,即使由BeanFactoryAware等生命周期接口触发
 		// Eagerly cache singletons to be able to resolve circular references
 		// even when triggered by lifecycle interfaces like BeanFactoryAware.
 		boolean earlySingletonExposure = (mbd.isSingleton() && this.allowCircularReferences &&
@@ -585,6 +592,7 @@ public abstract class AbstractAutowireCapableBeanFactory extends AbstractBeanFac
 			addSingletonFactory(beanName, () -> getEarlyBeanReference(beanName, mbd, bean));
 		}
 
+		// 初始化Bean实例
 		// Initialize the bean instance.
 		Object exposedObject = bean;
 		try {
@@ -891,6 +899,8 @@ public abstract class AbstractAutowireCapableBeanFactory extends AbstractBeanFac
 	}
 
 	/**
+	 * 内省给定Bean类上的工厂方法签名,尝试找到在其中声明的通用FactoryBean对象类型。
+	 *
 	 * Introspect the factory method signatures on the given bean class,
 	 * trying to find a common {@code FactoryBean} object type declared there.
 	 * @param beanClass the bean class to find the factory method on
@@ -930,6 +940,8 @@ public abstract class AbstractAutowireCapableBeanFactory extends AbstractBeanFac
 	}
 
 	/**
+	 * 获取指定Bean的早期访问引用,通常用于解决循环引用。
+	 *
 	 * Obtain a reference for early access to the specified bean,
 	 * typically for the purpose of resolving a circular reference.
 	 * @param beanName the name of the bean (for error handling purposes)
@@ -956,6 +968,9 @@ public abstract class AbstractAutowireCapableBeanFactory extends AbstractBeanFac
 	//---------------------------------------------------------------------
 
 	/**
+	 * 获取一个"快捷方式"单例FactoryBean实例用于getObjectType()调用,
+	 * 无需完全初始化FactoryBean。
+	 *
 	 * Obtain a "shortcut" singleton FactoryBean instance to use for a
 	 * {@code getObjectType()} call, without full initialization of the FactoryBean.
 	 * @param beanName the name of the bean
@@ -1016,6 +1031,9 @@ public abstract class AbstractAutowireCapableBeanFactory extends AbstractBeanFac
 	}
 
 	/**
+	 * 获取一个"快捷方式"非单例FactoryBean实例用于getObjectType()调用,
+	 * 无需完全初始化FactoryBean。
+	 *
 	 * Obtain a "shortcut" non-singleton FactoryBean instance to use for a
 	 * {@code getObjectType()} call, without full initialization of the FactoryBean.
 	 * @param beanName the name of the bean
@@ -1061,6 +1079,8 @@ public abstract class AbstractAutowireCapableBeanFactory extends AbstractBeanFac
 	}
 
 	/**
+	 * 应用MergedBeanDefinitionPostProcessor,给它们一个修改合并后的Bean定义的机会。
+	 *
 	 * Apply MergedBeanDefinitionPostProcessors to the specified bean definition,
 	 * invoking their {@code postProcessMergedBeanDefinition} methods.
 	 * @param mbd the merged bean definition for the bean
@@ -1078,6 +1098,8 @@ public abstract class AbstractAutowireCapableBeanFactory extends AbstractBeanFac
 	}
 
 	/**
+	 * 应用实例化前后处理器,解析指定Bean是否存在实例化前快捷方式。
+	 *
 	 * Apply before-instantiation post-processors, resolving whether there is a
 	 * before-instantiation shortcut for the specified bean.
 	 * @param beanName the name of the bean
@@ -1104,6 +1126,10 @@ public abstract class AbstractAutowireCapableBeanFactory extends AbstractBeanFac
 	}
 
 	/**
+	 * 对指定的Bean定义应用InstantiationAwareBeanPostProcessor(通过类和名称),
+	 * 调用它们的postProcessBeforeInstantiation方法。任何返回的对象将用作Bean而不是
+	 * 实际实例化目标Bean。后处理器返回null将导致目标Bean被实例化。
+	 *
 	 * Apply InstantiationAwareBeanPostProcessors to the specified bean definition
 	 * (by class and name), invoking their {@code postProcessBeforeInstantiation} methods.
 	 * <p>Any returned object will be used as the bean instead of actually instantiating
@@ -1129,6 +1155,8 @@ public abstract class AbstractAutowireCapableBeanFactory extends AbstractBeanFac
 	}
 
 	/**
+	 * 为指定的Bean创建新实例,使用合适的实例化策略:工厂方法、构造函数自动装配或简单实例化。
+	 *
 	 * Create a new instance for the specified bean, using an appropriate instantiation strategy:
 	 * factory method, constructor autowiring, or simple instantiation.
 	 * @param beanName the name of the bean
@@ -1196,6 +1224,8 @@ public abstract class AbstractAutowireCapableBeanFactory extends AbstractBeanFac
 	}
 
 	/**
+	 * 从给定的供应器获取Bean实例。
+	 *
 	 * Obtain a bean instance from the given supplier.
 	 * @param instanceSupplier the configured supplier
 	 * @param beanName the corresponding bean name
@@ -1229,6 +1259,9 @@ public abstract class AbstractAutowireCapableBeanFactory extends AbstractBeanFac
 	}
 
 	/**
+	 * 被覆盖以隐式注册当前创建的Bean作为依赖于在{@link Supplier}回调期间
+	 * 以编程方式检索的进一步Bean。
+	 *
 	 * Overridden in order to implicitly register the currently created bean as
 	 * dependent on further beans getting programmatically retrieved during a
 	 * {@link Supplier} callback.
@@ -1248,6 +1281,8 @@ public abstract class AbstractAutowireCapableBeanFactory extends AbstractBeanFac
 	}
 
 	/**
+	 * 确定给定Bean使用的候选构造函数,检查所有已注册的SmartInstantiationAwareBeanPostProcessor。
+	 *
 	 * Determine candidate constructors to use for the given bean, checking all registered
 	 * {@link SmartInstantiationAwareBeanPostProcessor SmartInstantiationAwareBeanPostProcessors}.
 	 * @param beanClass the raw class of the bean
@@ -1275,6 +1310,8 @@ public abstract class AbstractAutowireCapableBeanFactory extends AbstractBeanFac
 	}
 
 	/**
+	 * 使用给定Bean的默认构造函数实例化该Bean。
+	 *
 	 * Instantiate the given bean using its default constructor.
 	 * @param beanName the name of the bean
 	 * @param mbd the bean definition for the bean
@@ -1302,6 +1339,9 @@ public abstract class AbstractAutowireCapableBeanFactory extends AbstractBeanFac
 	}
 
 	/**
+	 * 使用命名工厂方法实例化Bean。该方法可能是静态的(如果mbd参数指定了类,
+	 * 而不是factoryBean),或者是使用依赖注入配置的工厂对象本身上的实例变量。
+	 *
 	 * Instantiate the bean using a named factory method. The method may be static, if the
 	 * mbd parameter specifies a class, rather than a factoryBean, or an instance variable
 	 * on a factory object itself configured using Dependency Injection.
@@ -1319,6 +1359,10 @@ public abstract class AbstractAutowireCapableBeanFactory extends AbstractBeanFac
 	}
 
 	/**
+	 * "自动装配构造函数"(通过类型传递构造函数参数)的行为。如果指定了显式构造函数参数值,
+	 * 也会应用,将所有剩余参数与Bean工厂中的Bean匹配。这对应于构造函数注入:在此模式下,
+	 * Spring Bean工厂能够承载需要基于构造函数的依赖解析的组件。
+	 *
 	 * "autowire constructor" (with constructor arguments by type) behavior.
 	 * Also applied if explicit constructor argument values are specified,
 	 * matching all remaining arguments with beans from the bean factory.
@@ -1339,6 +1383,8 @@ public abstract class AbstractAutowireCapableBeanFactory extends AbstractBeanFac
 	}
 
 	/**
+	 * 用Bean定义中的属性值填充给定BeanWrapper中的Bean实例。
+	 *
 	 * Populate the bean instance in the given BeanWrapper with the property values
 	 * from the bean definition.
 	 * @param beanName the name of the bean
@@ -1353,79 +1399,98 @@ public abstract class AbstractAutowireCapableBeanFactory extends AbstractBeanFac
 						mbd.getResourceDescription(), beanName, "Cannot apply property values to null instance");
 			}
 			else {
-				// Skip property population phase for null instance.
+				// 如果实例为 null 且没有属性值需要设置，跳过属性填充阶段
 				return;
 			}
 		}
 
-		// Give any InstantiationAwareBeanPostProcessors the opportunity to modify the
-		// state of the bean before properties are set. This can be used, for example,
-		// to support styles of field injection.
+		// 给任何 InstantiationAwareBeanPostProcessors 一个机会，在属性设置前修改 Bean 的状态。
+		// 例如：支持基于字段的注入风格（直接写字段），或短路某些 Bean 的后续属性注入流程。
 		if (!mbd.isSynthetic() && hasInstantiationAwareBeanPostProcessors()) {
 			for (BeanPostProcessor bp : getBeanPostProcessors()) {
 				if (bp instanceof InstantiationAwareBeanPostProcessor) {
 					InstantiationAwareBeanPostProcessor ibp = (InstantiationAwareBeanPostProcessor) bp;
+					// postProcessAfterInstantiation 返回 false 表示后续不再设置属性（短路）
 					if (!ibp.postProcessAfterInstantiation(bw.getWrappedInstance(), beanName)) {
+						// 后处理器明确拒绝属性设置，直接返回
 						return;
 					}
 				}
 			}
 		}
 
+		// 从 Bean 定义中获取显式的 PropertyValues（可能为 null）
 		PropertyValues pvs = (mbd.hasPropertyValues() ? mbd.getPropertyValues() : null);
 
+		// 处理按名称或按类型自动装配模式：将通过自动装配解析出的属性值合并到 propertyValues 中
 		int resolvedAutowireMode = mbd.getResolvedAutowireMode();
 		if (resolvedAutowireMode == AUTOWIRE_BY_NAME || resolvedAutowireMode == AUTOWIRE_BY_TYPE) {
+			// 使用可变的 PropertyValues 拷贝，以便向其中添加自动装配得到的值
 			MutablePropertyValues newPvs = new MutablePropertyValues(pvs);
-			// Add property values based on autowire by name if applicable.
+			// 按名称自动装配：查找与属性名同名的 Bean 并添加到 newPvs
 			if (resolvedAutowireMode == AUTOWIRE_BY_NAME) {
 				autowireByName(beanName, mbd, bw, newPvs);
 			}
-			// Add property values based on autowire by type if applicable.
+			// 按类型自动装配：根据属性类型在容器中查找合适的 Bean 并添加到 newPvs
 			if (resolvedAutowireMode == AUTOWIRE_BY_TYPE) {
 				autowireByType(beanName, mbd, bw, newPvs);
 			}
+			// 将合并后的属性值作为最终要应用的 pvs
 			pvs = newPvs;
 		}
 
+		// 标记是否存在 InstantiationAwareBeanPostProcessors（用于后续处理）
 		boolean hasInstAwareBpps = hasInstantiationAwareBeanPostProcessors();
+		// 是否需要进行依赖检查（属性依赖是否全部满足）
 		boolean needsDepCheck = (mbd.getDependencyCheck() != AbstractBeanDefinition.DEPENDENCY_CHECK_NONE);
 
 		PropertyDescriptor[] filteredPds = null;
 		if (hasInstAwareBpps) {
+			// 如果还没有显式的 PropertyValues，则从 mbd 中获取一份
 			if (pvs == null) {
 				pvs = mbd.getPropertyValues();
 			}
 			for (BeanPostProcessor bp : getBeanPostProcessors()) {
 				if (bp instanceof InstantiationAwareBeanPostProcessor) {
 					InstantiationAwareBeanPostProcessor ibp = (InstantiationAwareBeanPostProcessor) bp;
+					// 优先调用新的 postProcessProperties API（替代旧的 postProcessPropertyValues）
 					PropertyValues pvsToUse = ibp.postProcessProperties(pvs, bw.getWrappedInstance(), beanName);
 					if (pvsToUse == null) {
+						// 旧 API 返回 null 时，按兼容路径走旧的 postProcessPropertyValues
 						if (filteredPds == null) {
+							// 过滤出参与依赖检查的属性描述符（缓存友好）
 							filteredPds = filterPropertyDescriptorsForDependencyCheck(bw, mbd.allowCaching);
 						}
+						// 调用兼容的旧方法
 						pvsToUse = ibp.postProcessPropertyValues(pvs, filteredPds, bw.getWrappedInstance(), beanName);
 						if (pvsToUse == null) {
+							// 如果旧方法也返回 null，表示后处理器阻止了属性注入，直接返回
 							return;
 						}
 					}
+					// 使用后处理器返回的属性集合继续后续流程
 					pvs = pvsToUse;
 				}
 			}
 		}
 		if (needsDepCheck) {
+			// 只有在需要依赖检查时才会计算 filteredPds（避免不必要的反射开销）
 			if (filteredPds == null) {
 				filteredPds = filterPropertyDescriptorsForDependencyCheck(bw, mbd.allowCaching);
 			}
+			// 检查必需的依赖是否满足（如需要的属性被注入）
 			checkDependencies(beanName, mbd, filteredPds, pvs);
 		}
 
+		// 最后将所有计算好并经过后处理器调整的属性应用到目标对象上
 		if (pvs != null) {
 			applyPropertyValues(beanName, mbd, bw, pvs);
 		}
 	}
 
 	/**
+	 * 如果自动装配设置为"byName",用对此工厂中其他Bean的引用填充任何缺失的属性值。
+	 *
 	 * Fill in any missing property values with references to
 	 * other beans in this factory if autowire is set to "byName".
 	 * @param beanName the name of the bean we're wiring up.
@@ -1458,6 +1523,10 @@ public abstract class AbstractAutowireCapableBeanFactory extends AbstractBeanFac
 	}
 
 	/**
+	 * 抽象方法定义"按类型自动装配"(通过类型的Bean属性)行为。这类似于PicoContainer默认,
+	 * 其中Bean工厂中必须恰好有一个属性类型的Bean。这使Bean工厂易于为小命名空间配置,
+	 * 但对于更大的应用程序不如标准Spring行为工作良好。
+	 *
 	 * Abstract method defining "autowire by type" (bean properties by type) behavior.
 	 * <p>This is like PicoContainer default, in which there must be exactly one bean
 	 * of the property type in the bean factory. This makes bean factories simple to
@@ -1510,6 +1579,9 @@ public abstract class AbstractAutowireCapableBeanFactory extends AbstractBeanFac
 
 
 	/**
+	 * 返回未满足的非简单Bean属性数组。这些可能是工厂中对其他Bean的未满足引用。
+	 * 不包括简单属性,如原始类型或String。
+	 *
 	 * Return an array of non-simple bean properties that are unsatisfied.
 	 * These are probably unsatisfied references to other beans in the
 	 * factory. Does not include simple properties like primitives or Strings.
@@ -1532,6 +1604,9 @@ public abstract class AbstractAutowireCapableBeanFactory extends AbstractBeanFac
 	}
 
 	/**
+	 * 从给定的BeanWrapper提取经过过滤的PropertyDescriptor集合,
+	 * 排除忽略的依赖类型或在忽略的依赖接口上定义的属性。
+	 *
 	 * Extract a filtered set of PropertyDescriptors from the given BeanWrapper,
 	 * excluding ignored dependency types or properties defined on ignored dependency interfaces.
 	 * @param bw the BeanWrapper the bean was created with
@@ -1556,6 +1631,9 @@ public abstract class AbstractAutowireCapableBeanFactory extends AbstractBeanFac
 	}
 
 	/**
+	 * 从给定的BeanWrapper提取经过过滤的PropertyDescriptor集合,
+	 * 排除忽略的依赖类型或在忽略的依赖接口上定义的属性。
+	 *
 	 * Extract a filtered set of PropertyDescriptors from the given BeanWrapper,
 	 * excluding ignored dependency types or properties defined on ignored dependency interfaces.
 	 * @param bw the BeanWrapper the bean was created with
@@ -1569,6 +1647,9 @@ public abstract class AbstractAutowireCapableBeanFactory extends AbstractBeanFac
 	}
 
 	/**
+	 * 确定给定的Bean属性是否被排除在依赖检查之外。本实现排除由CGLIB定义的属性
+	 * 和其类型与忽略的依赖类型匹配或由忽略的依赖接口定义的属性。
+	 *
 	 * Determine whether the given bean property is excluded from dependency checks.
 	 * <p>This implementation excludes properties defined by CGLIB and
 	 * properties whose type matches an ignored dependency type or which
@@ -1585,6 +1666,9 @@ public abstract class AbstractAutowireCapableBeanFactory extends AbstractBeanFac
 	}
 
 	/**
+	 * 执行依赖检查,如果需要,检查所有公开的属性是否已设置。
+	 * 依赖检查可以是对象(协作Bean)、简单(原始类型和String)或全部(两者)。
+	 *
 	 * Perform a dependency check that all properties exposed have been set,
 	 * if desired. Dependency checks can be objects (collaborating beans),
 	 * simple (primitives and String), or all (both).
@@ -1614,6 +1698,9 @@ public abstract class AbstractAutowireCapableBeanFactory extends AbstractBeanFac
 	}
 
 	/**
+	 * 应用给定的属性值,解析对此Bean工厂中其他Bean的任何运行时引用。
+	 * 必须使用深拷贝,以便不永久修改此属性。
+	 *
 	 * Apply the given property values, resolving any runtime references
 	 * to other beans in this bean factory. Must use deep copy, so we
 	 * don't permanently modify this property.
@@ -1711,6 +1798,8 @@ public abstract class AbstractAutowireCapableBeanFactory extends AbstractBeanFac
 	}
 
 	/**
+	 * 为指定的目标属性转��给定的值。
+	 *
 	 * Convert the given value for the specified target property.
 	 */
 	@Nullable
@@ -1729,6 +1818,9 @@ public abstract class AbstractAutowireCapableBeanFactory extends AbstractBeanFac
 
 
 	/**
+	 * 初始化给定的Bean实例,应用工厂回调、初始化方法和Bean后处理器。
+	 * 从createBean调用用于传统定义的Bean,从initializeBean调用用于现有的Bean实例。
+	 *
 	 * Initialize the given bean instance, applying factory callbacks
 	 * as well as init methods and bean post processors.
 	 * <p>Called from {@link #createBean} for traditionally defined beans,
@@ -1776,6 +1868,9 @@ public abstract class AbstractAutowireCapableBeanFactory extends AbstractBeanFac
 		return wrappedBean;
 	}
 
+	/**
+	 * 调用Aware接口方法,如BeanNameAware、BeanClassLoaderAware和BeanFactoryAware。
+	 */
 	private void invokeAwareMethods(String beanName, Object bean) {
 		if (bean instanceof Aware) {
 			if (bean instanceof BeanNameAware) {
@@ -1794,6 +1889,10 @@ public abstract class AbstractAutowireCapableBeanFactory extends AbstractBeanFac
 	}
 
 	/**
+	 * 给Bean一个机会在所有属性都设置后做出反应,并了解其所有权Bean工厂(此对象)。
+	 * 这意味着检查Bean是否实现InitializingBean或定义自定义init方法,
+	 * 如果这样做,调用必要的回调。
+	 *
 	 * Give a bean a chance to react now all its properties are set,
 	 * and a chance to know about its owning bean factory (this object).
 	 * This means checking whether the bean implements InitializingBean or defines
@@ -1840,6 +1939,9 @@ public abstract class AbstractAutowireCapableBeanFactory extends AbstractBeanFac
 	}
 
 	/**
+	 * 在给定的Bean上调用指定的自定义init方法。由invokeInitMethods调用。
+	 * 可以在子类中重写以自定义参数的init方法解析。
+	 *
 	 * Invoke the specified custom init method on the given bean.
 	 * Called by invokeInitMethods.
 	 * <p>Can be overridden in subclasses for custom resolution of init
@@ -1902,6 +2004,9 @@ public abstract class AbstractAutowireCapableBeanFactory extends AbstractBeanFac
 
 
 	/**
+	 * 应用所有已注册BeanPostProcessor的postProcessAfterInitialization回调,
+	 * 给予它们后处理从FactoryBean获得的对象的机会(例如自动代理它们)。
+	 *
 	 * Applies the {@code postProcessAfterInitialization} callback of all
 	 * registered BeanPostProcessors, giving them a chance to post-process the
 	 * object obtained from FactoryBeans (for example, to auto-proxy them).
@@ -1913,6 +2018,8 @@ public abstract class AbstractAutowireCapableBeanFactory extends AbstractBeanFac
 	}
 
 	/**
+	 * 覆盖以同时清除FactoryBean实例缓存。
+	 *
 	 * Overridden to clear FactoryBean instance cache as well.
 	 */
 	@Override
@@ -1924,6 +2031,8 @@ public abstract class AbstractAutowireCapableBeanFactory extends AbstractBeanFac
 	}
 
 	/**
+	 * 覆盖以同时清除FactoryBean实例缓存。
+	 *
 	 * Overridden to clear FactoryBean instance cache as well.
 	 */
 	@Override
@@ -1935,6 +2044,8 @@ public abstract class AbstractAutowireCapableBeanFactory extends AbstractBeanFac
 	}
 
 	/**
+	 * 向协作委托暴露日志器。
+	 *
 	 * Expose the logger to collaborating delegates.
 	 * @since 5.0.7
 	 */
@@ -1944,6 +2055,9 @@ public abstract class AbstractAutowireCapableBeanFactory extends AbstractBeanFac
 
 
 	/**
+	 * Spring经典的autowire="byType"模式的特殊DependencyDescriptor变体。
+	 * 总是可选的,在选择主候选对象时永远不考虑参数名。
+	 *
 	 * Special DependencyDescriptor variant for Spring's good old autowire="byType" mode.
 	 * Always optional; never considering the parameter name for choosing a primary candidate.
 	 */
